@@ -242,6 +242,72 @@ void test_light_rail_fixture_uses_terminus_ids_and_ignores_special_rows() {
     TEST_ASSERT_EQUAL_INT64(kNowEpoch + 480, result.snapshot.values[1].eventEpoch);
 }
 
+void test_light_rail_circular_routes_map_tsw_circular_destinations() {
+    const char* json = R"({
+      "platform_list": [
+        {
+          "platform_id": 1,
+          "route_list": [
+            {"train_length":2,"arrival_departure":"D","dest_en":"TSW Circular","dest_ch":"天水圍循環綫","time_en":"7 mins","time_ch":"7 分鐘","route_no":"705","stop":0,"special":0},
+            {"train_length":2,"arrival_departure":"D","dest_en":"TSW Circular","dest_ch":"天水圍循環綫","time_en":"17 mins","time_ch":"17 分鐘","route_no":"705","stop":0,"special":0}
+          ]
+        },
+        {
+          "platform_id": 3,
+          "route_list": [
+            {"train_length":2,"arrival_departure":"D","dest_en":"TSW Circular","dest_ch":"天水圍循環綫","time_en":"6 mins","time_ch":"6 分鐘","route_no":"706","stop":0,"special":0}
+          ]
+        }
+      ],
+      "status": 1,
+      "system_time": "2033-05-18 11:33:20"
+    })";
+
+    transitink::WidgetConfig config705;
+    config705.type = transitink::WidgetType::MtrEta;
+    config705.mtr.mode = transitink::RailMode::LightRail;
+    config705.mtr.lineOrRouteId = "705";
+    config705.mtr.stationId = "430";
+    config705.mtr.directionId = "430";
+    config705.mtr.lineOrRouteLabelTc = "705";
+    config705.mtr.stationLabelTc = "天水圍";
+    config705.mtr.directionLabelTc = "天水圍";
+
+    std::vector<transitink::RailArrivalRecord> records;
+    int64_t dataEpoch = 0;
+    std::string error = "sentinel";
+    TEST_ASSERT_TRUE(parseLightRailJson(json, config705.mtr, kNowEpoch, records,
+                                        dataEpoch, error));
+    TEST_ASSERT_EQUAL_STRING("", error.c_str());
+    TEST_ASSERT_EQUAL_UINT32(3, records.size());
+    TEST_ASSERT_TRUE(records[0].valid);
+    TEST_ASSERT_EQUAL_STRING("430", records[0].directionId.c_str());
+    TEST_ASSERT_EQUAL_STRING("天水圍循環綫", records[0].destinationLabelTc.c_str());
+    TEST_ASSERT_EQUAL_STRING("TSW Circular", records[0].destinationLabelEn.c_str());
+
+    const auto result705 = transitink::normalizeRailSnapshot(
+        0, config705, records, dataEpoch, kNowEpoch);
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(transitink::ProviderOutcome::Success),
+                          static_cast<int>(result705.outcome));
+    TEST_ASSERT_EQUAL_UINT32(2, result705.snapshot.valueCount);
+    TEST_ASSERT_EQUAL_STRING("7 分鐘", result705.snapshot.values[0].text.c_str());
+    TEST_ASSERT_EQUAL_STRING("天水圍循環綫 · 1 號月台",
+                             result705.snapshot.values[0].context.c_str());
+    TEST_ASSERT_EQUAL_STRING("17 分鐘", result705.snapshot.values[1].text.c_str());
+
+    auto config706 = config705;
+    config706.mtr.lineOrRouteId = "706";
+    config706.mtr.lineOrRouteLabelTc = "706";
+    const auto result706 = transitink::normalizeRailSnapshot(
+        1, config706, records, dataEpoch, kNowEpoch);
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(transitink::ProviderOutcome::Success),
+                          static_cast<int>(result706.outcome));
+    TEST_ASSERT_EQUAL_UINT32(1, result706.snapshot.valueCount);
+    TEST_ASSERT_EQUAL_STRING("6 分鐘", result706.snapshot.values[0].text.c_str());
+    TEST_ASSERT_EQUAL_STRING("天水圍循環綫 · 3 號月台",
+                             result706.snapshot.values[0].context.c_str());
+}
+
 void test_mtr_parser_rejects_wrong_mode_and_hides_provider_alert_text() {
     auto wrongMode = mtrConfig();
     wrongMode.mtr.mode = transitink::RailMode::LightRail;
@@ -794,6 +860,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_fixture_parses_exact_records_and_normalizes_two_arrivals);
     RUN_TEST(test_mtr_fixture_parses_both_directions_and_normalizes_two_arrivals);
     RUN_TEST(test_light_rail_fixture_uses_terminus_ids_and_ignores_special_rows);
+    RUN_TEST(test_light_rail_circular_routes_map_tsw_circular_destinations);
     RUN_TEST(test_mtr_parser_rejects_wrong_mode_and_hides_provider_alert_text);
     RUN_TEST(test_light_rail_parser_rejects_wrong_mode_and_unusable_clock);
     RUN_TEST(test_rail_parsers_reject_directions_outside_the_selected_catalog_group);

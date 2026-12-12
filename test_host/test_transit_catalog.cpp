@@ -130,6 +130,18 @@ int main() {
     assert(transitink::lightRailDirectionIdForDestination("705", "天水圍",
                                                           directionId));
     assert(directionId == "430");
+    assert(transitink::lightRailDirectionIdForDestination("705", "天水圍循環綫",
+                                                          directionId));
+    assert(directionId == "430");
+    assert(transitink::lightRailDirectionIdForDestination("705", "TSW Circular",
+                                                          directionId));
+    assert(directionId == "430");
+    assert(transitink::lightRailDirectionIdForDestination("706", "天水圍循環綫",
+                                                          directionId));
+    assert(directionId == "430");
+    assert(transitink::lightRailDirectionIdForDestination("706", "TSW Circular",
+                                                          directionId));
+    assert(directionId == "430");
     assert(!transitink::lightRailDirectionIdForDestination("705", "天榮",
                                                            directionId));
     assert(directionId.empty());
