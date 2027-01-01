@@ -79,6 +79,7 @@ struct SleepSettings {
     bool scheduledWakeEnabled = false;
     unsigned int scheduledWakeStartMinutes = 8 * 60;
     unsigned int scheduledWakeEndMinutes = 9 * 60;
+    bool pauseOnHkHolidays = false;
 };
 
 enum class SleepResumeAction {

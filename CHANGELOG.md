@@ -2,6 +2,15 @@
 
 All notable user-visible changes to TransitInk OS will be documented here.
 
+## 1.1.4 - 2027-01-01
+
+- Added a Hong Kong public holiday and weekend power-saving option that skips
+  daily scheduled wakes, periodic sleep maintenance syncs, and automatic
+  polling on Saturdays, Sundays, and Hong Kong public holidays while keeping
+  on-demand Wake Up button refreshes active.
+- Added built-in 2025–2027 Hong Kong public holiday dates with periodic
+  verified-HTTPS syncing and LittleFS caching from the official 1823 calendar.
+
 ## 1.1.3 - 2026-07-28
 
 - Added a display-font setting with Noto Sans as the default and GNU Unifont as

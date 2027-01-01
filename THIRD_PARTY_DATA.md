@@ -56,6 +56,7 @@ Official references:
 - [Green Minibus real-time arrival dataset](https://data.gov.hk/en-data/dataset/hk-td-sm_7-real-time-arrival-data-of-gmb)
 - [MTR routes, stations and facilities dataset](https://data.gov.hk/en-data/dataset/mtr-data-routes-fares-barrier-free-facilities)
 - [Hong Kong Observatory Open Data API documentation](https://data.weather.gov.hk/weatherAPI/doc/HKO_Open_Data_API_Documentation.pdf)
+- [1823 Hong Kong Public Holidays iCal / JSON](https://www.1823.gov.hk/en/hong-kong-public-holidays-ical)
 - [Open-Meteo UK Met Office API](https://open-meteo.com/en/docs/ukmo-api)
 - [Open-Meteo licence](https://open-meteo.com/en/license)
 - [Open-Meteo terms](https://open-meteo.com/en/terms)

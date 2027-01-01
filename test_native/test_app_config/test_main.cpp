@@ -89,6 +89,7 @@ DeviceConfig roundTripConfig() {
     config.scheduledWakeEnabled = true;
     config.scheduledWakeStartMinutes = 8 * 60;
     config.scheduledWakeEndMinutes = 9 * 60;
+    config.pauseOnHkHolidays = true;
     config.widgets[0] = validBus();
     config.widgets[1] = validMtr();
     config.widgets[2] = validJourney();
@@ -272,9 +273,11 @@ void test_v3_round_trip_uses_exact_active_payloads() {
     TEST_ASSERT_TRUE(doc["scheduled_wake_enabled"].as<bool>());
     TEST_ASSERT_EQUAL_UINT16(8 * 60, doc["scheduled_wake_start_minutes"].as<uint16_t>());
     TEST_ASSERT_EQUAL_UINT16(9 * 60, doc["scheduled_wake_end_minutes"].as<uint16_t>());
+    TEST_ASSERT_TRUE(doc["pause_on_hk_holidays"].as<bool>());
     TEST_ASSERT_TRUE(parsed.scheduledWakeEnabled);
     TEST_ASSERT_EQUAL_UINT16(8 * 60, parsed.scheduledWakeStartMinutes);
     TEST_ASSERT_EQUAL_UINT16(9 * 60, parsed.scheduledWakeEndMinutes);
+    TEST_ASSERT_TRUE(parsed.pauseOnHkHolidays);
 }
 
 void test_invalid_time_zone_is_rejected_without_mutation() {

@@ -18,6 +18,7 @@
 #include "FirmwareUpdateService.h"
 #include "GmbClient.h"
 #include "HkGlyphFont.h"
+#include "HkHolidayClient.h"
 #include "JourneyTimeClient.h"
 #include "KmbClient.h"
 #include "LightRailClient.h"
@@ -27,6 +28,7 @@
 #include "WeatherClient.h"
 #include "WidgetCatalogService.h"
 #include "core/BusEtaCore.h"
+#include "core/HkHolidayCore.h"
 #include "core/UiText.h"
 #include "core/WidgetScheduler.h"
 #include "hardware/BoardProfile.h"
@@ -65,6 +67,8 @@ WidgetCatalogService widgetCatalogService(kmbClient, citybusClient, gmbClient,
                                           tflClient);
 WeatherClient weatherClient;
 WeatherSnapshot weatherSnapshot;
+transitink::HkHolidayCalendar hkHolidayCalendar;
+HkHolidayClient hkHolidayClient;
 EInkDisplay einkDisplay;
 ConfigPortal configPortal(deviceConfig, configStore, widgetCatalogService);
 
@@ -120,8 +124,11 @@ void applyConfiguredTimeZone();
 void configureNetworkTime();
 void syncTimeAndWeatherBeforeDashboard(bool homeWake);
 bus_eta::SleepSettings sleepSettingsFromConfig();
+bool isHolidayAutoUpdatePausedNow();
+void syncHkHolidaysIfNeeded();
 bool scheduledWakeWindowActiveNow();
 unsigned long long scheduledWakeDelayUs();
+unsigned long long sleepMaintenanceDelayUs(const bus_eta::SleepSettings& settings);
 void stopNetworkForSleep();
 void configureLightSleepWakeup();
 void armSleepResumeMarker();
@@ -209,6 +216,7 @@ void syncTimeAndWeatherBeforeDashboard(bool homeWake) {
         return;
     }
     waitForTimeSync(hasValidTime() ? 1000 : 15000);
+    syncHkHolidaysIfNeeded();
     refreshWeatherNow();
 }
 
@@ -423,6 +431,7 @@ void serviceHomeWakeRefresh() {
             homeWakeRefreshPhase = HomeWakeRefreshPhase::Weather;
             return;
         case HomeWakeRefreshPhase::Weather:
+            syncHkHolidaysIfNeeded();
             refreshWeatherNow();
             finishHomeWakeRefresh();
             return;
@@ -437,10 +446,12 @@ bus_eta::SleepSettings sleepSettingsFromConfig() {
     settings.scheduledWakeEnabled = deviceConfig.scheduledWakeEnabled;
     settings.scheduledWakeStartMinutes = deviceConfig.scheduledWakeStartMinutes;
     settings.scheduledWakeEndMinutes = deviceConfig.scheduledWakeEndMinutes;
+    settings.pauseOnHkHolidays = deviceConfig.pauseOnHkHolidays;
     return settings;
 }
 
-bool localSecondOfDay(unsigned int& secondOfDay) {
+bool localDateAndSecond(int& year, int& month, int& day, int& weekday,
+                        unsigned int& secondOfDay) {
     if (!hasValidTime()) {
         return false;
     }
@@ -449,26 +460,99 @@ bool localSecondOfDay(unsigned int& secondOfDay) {
     if (localtime_r(&now, &localTime) == nullptr) {
         return false;
     }
+    year = localTime.tm_year + 1900;
+    month = localTime.tm_mon + 1;
+    day = localTime.tm_mday;
+    weekday = localTime.tm_wday;
     secondOfDay = static_cast<unsigned int>(localTime.tm_hour * 60 * 60 +
                                             localTime.tm_min * 60 +
                                             localTime.tm_sec);
     return true;
 }
 
-bool scheduledWakeWindowActiveNow() {
+bool isHolidayAutoUpdatePausedNow() {
+    if (!deviceConfig.pauseOnHkHolidays) {
+        return false;
+    }
+    int year = 0;
+    int month = 0;
+    int day = 0;
+    int weekday = 0;
     unsigned int secondOfDay = 0;
-    return localSecondOfDay(secondOfDay) &&
-           bus_eta::isScheduledWakeWindow(sleepSettingsFromConfig(), secondOfDay / 60);
+    if (!localDateAndSecond(year, month, day, weekday, secondOfDay)) {
+        return false;
+    }
+    return hkHolidayCalendar.isAutoUpdatePaused(
+        deviceConfig.pauseOnHkHolidays, year, month, day, weekday);
+}
+
+void syncHkHolidaysIfNeeded() {
+    if (!deviceConfig.pauseOnHkHolidays || !hasValidTime() ||
+        WiFi.status() != WL_CONNECTED) {
+        return;
+    }
+    String error;
+    if (hkHolidayClient.syncIfNeeded(
+            hkHolidayCalendar, static_cast<int64_t>(time(nullptr)), error)) {
+        Serial.print("HK holidays synced: ");
+        Serial.println(static_cast<unsigned int>(hkHolidayCalendar.syncedDateCount()));
+    } else if (!error.isEmpty()) {
+        Serial.print("HK holidays sync failed: ");
+        Serial.println(error);
+    }
+}
+
+bool scheduledWakeWindowActiveNow() {
+    int year = 0;
+    int month = 0;
+    int day = 0;
+    int weekday = 0;
+    unsigned int secondOfDay = 0;
+    if (!localDateAndSecond(year, month, day, weekday, secondOfDay)) {
+        return false;
+    }
+    if (hkHolidayCalendar.isAutoUpdatePaused(
+            deviceConfig.pauseOnHkHolidays, year, month, day, weekday)) {
+        return false;
+    }
+    return bus_eta::isScheduledWakeWindow(sleepSettingsFromConfig(),
+                                          secondOfDay / 60);
 }
 
 unsigned long long scheduledWakeDelayUs() {
+    int year = 0;
+    int month = 0;
+    int day = 0;
+    int weekday = 0;
     unsigned int secondOfDay = 0;
-    if (!localSecondOfDay(secondOfDay)) {
+    if (!localDateAndSecond(year, month, day, weekday, secondOfDay)) {
         return 0;
     }
-    const unsigned int delaySeconds =
-        bus_eta::secondsUntilScheduledWakeStart(sleepSettingsFromConfig(), secondOfDay);
-    return static_cast<unsigned long long>(delaySeconds) * 1000000ULL;
+    const bus_eta::SleepSettings settings = sleepSettingsFromConfig();
+    const unsigned long long delaySeconds =
+        settings.pauseOnHkHolidays
+            ? hkHolidayCalendar.secondsUntilNextNonHolidayScheduledWake(
+                  settings, year, month, day, weekday, secondOfDay)
+            : static_cast<unsigned long long>(
+                  bus_eta::secondsUntilScheduledWakeStart(settings, secondOfDay));
+    return delaySeconds * 1000000ULL;
+}
+
+unsigned long long sleepMaintenanceDelayUs(const bus_eta::SleepSettings& settings) {
+    if (settings.pauseOnHkHolidays) {
+        int year = 0;
+        int month = 0;
+        int day = 0;
+        int weekday = 0;
+        unsigned int secondOfDay = 0;
+        if (localDateAndSecond(year, month, day, weekday, secondOfDay)) {
+            const unsigned long long delaySeconds =
+                hkHolidayCalendar.secondsUntilNextNonHolidayMaintenance(
+                    settings, year, month, day, weekday, secondOfDay);
+            return delaySeconds * 1000000ULL;
+        }
+    }
+    return bus_eta::sleepMaintenanceIntervalUs(settings);
 }
 
 void stopNetworkForSleep() {
@@ -487,7 +571,7 @@ void configureLightSleepWakeup() {
     const bus_eta::SleepSettings settings = sleepSettingsFromConfig();
     const unsigned long long timerUs = settings.scheduledWakeEnabled
                                            ? scheduledWakeDelayUs()
-                                           : bus_eta::sleepMaintenanceIntervalUs(settings);
+                                           : sleepMaintenanceDelayUs(settings);
     if (timerUs > 0) {
         esp_sleep_enable_timer_wakeup(timerUs);
     }
@@ -624,6 +708,10 @@ void enterSleepMode(const char* reason) {
                     return;
                 }
                 Serial.println("Scheduled wake occurred outside configured window");
+                continue;
+            }
+            if (isHolidayAutoUpdatePausedNow()) {
+                Serial.println("Sleep maintenance skipped on Hong Kong holiday/weekend");
                 continue;
             }
             performLightSleepMaintenance();
@@ -851,6 +939,9 @@ void setup() {
             transitink::firstEnabledWidgetPage(deviceConfig.widgets));
     }
     widgetScheduler.setActivePage(activeWidgetPage, millis());
+    if (deviceConfig.pauseOnHkHolidays) {
+        hkHolidayClient.loadCached(hkHolidayCalendar);
+    }
     if (!transitink::FirmwareUpdateService::confirmRunningFirmware()) {
         Serial.println("OTA firmware validation failed");
     }
@@ -867,6 +958,13 @@ void setup() {
             Serial.println("Scheduled reset wake outside window: returning to sleep");
             sleepScreenPrepared = true;
             enterSleepMode("scheduled wake outside window");
+            return;
+        }
+        if (isHolidayAutoUpdatePausedNow()) {
+            Serial.println("Reset maintenance skipped on Hong Kong holiday/weekend");
+            sleepMaintenanceWake = false;
+            sleepScreenPrepared = true;
+            enterSleepMode("holiday pause");
             return;
         }
         performLightSleepMaintenance();
@@ -940,13 +1038,15 @@ void loop() {
         } else if (homeWakeRefreshActive()) {
             serviceHomeWakeRefresh();
         } else {
-            if (millis() >= nextWeatherRefreshMs) {
-                refreshWeatherNow();
+            if (!isHolidayAutoUpdatePausedNow()) {
+                if (millis() >= nextWeatherRefreshMs) {
+                    refreshWeatherNow();
+                }
+                serviceOneWidgetIfDue();
             }
             if (millis() >= nextClockRefreshMs) {
                 refreshClockNow();
             }
-            serviceOneWidgetIfDue();
         }
     }
     delay(5);

@@ -35,6 +35,7 @@ struct DeviceConfig {
     bool scheduledWakeEnabled = SCHEDULED_WAKE_ENABLED_DEFAULT;
     uint16_t scheduledWakeStartMinutes = SCHEDULED_WAKE_START_DEFAULT_MINUTES;
     uint16_t scheduledWakeEndMinutes = SCHEDULED_WAKE_END_DEFAULT_MINUTES;
+    bool pauseOnHkHolidays = PAUSE_ON_HK_HOLIDAYS_DEFAULT;
     transitink::WidgetSlots widgets{};
 };
 

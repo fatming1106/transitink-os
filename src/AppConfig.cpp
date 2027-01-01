@@ -100,6 +100,9 @@ void copyCommonFields(const JsonDocument& doc, DeviceConfig& parsed) {
         doc["scheduled_wake_start_minutes"] | SCHEDULED_WAKE_START_DEFAULT_MINUTES;
     parsed.scheduledWakeEndMinutes =
         doc["scheduled_wake_end_minutes"] | SCHEDULED_WAKE_END_DEFAULT_MINUTES;
+    parsed.pauseOnHkHolidays = doc.containsKey("pause_on_hk_holidays")
+                                   ? doc["pause_on_hk_holidays"].as<bool>()
+                                   : static_cast<bool>(PAUSE_ON_HK_HOLIDAYS_DEFAULT);
 }
 
 bool parseWidget(JsonObjectConst item, transitink::WidgetConfig& widget) {
@@ -416,6 +419,7 @@ bool serializeDeviceConfigJsonChecked(const DeviceConfig& config,
     doc["scheduled_wake_enabled"] = config.scheduledWakeEnabled;
     doc["scheduled_wake_start_minutes"] = config.scheduledWakeStartMinutes;
     doc["scheduled_wake_end_minutes"] = config.scheduledWakeEndMinutes;
+    doc["pause_on_hk_holidays"] = config.pauseOnHkHolidays;
     JsonArray widgets = doc.createNestedArray("widgets");
     for (const auto& widget : config.widgets) {
         JsonObject item = widgets.createNestedObject();
