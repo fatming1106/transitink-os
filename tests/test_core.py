@@ -19,6 +19,7 @@ GMB_PROVIDER_TEST_BIN = BUILD_DIR / "test_gmb_provider"
 JOURNEY_TIME_XML_TEST_BIN = BUILD_DIR / "test_journey_time_xml"
 JOURNEY_TIME_PROVIDER_TEST_BIN = BUILD_DIR / "test_journey_time_provider"
 JOURNEY_TIME_CLIENT_TEST_BIN = BUILD_DIR / "test_journey_time_client"
+HK_HOLIDAY_CORE_TEST_BIN = BUILD_DIR / "test_hk_holiday_core"
 YXML_OBJECT = BUILD_DIR / "yxml.o"
 YXML_CLIENT_OBJECT = BUILD_DIR / "yxml_client.o"
 NATIVE_CONFIG = ROOT / "platformio.native.ini"
@@ -357,6 +358,24 @@ class CoreBehaviorTests(unittest.TestCase):
         ]
         subprocess.run(cmd, cwd=ROOT, check=True)
         subprocess.run([str(JOURNEY_TIME_CLIENT_TEST_BIN)], cwd=ROOT, check=True)
+
+    def test_hk_holiday_core_cpp_behaviors(self):
+        BUILD_DIR.mkdir(exist_ok=True)
+        cmd = [
+            "c++",
+            "-std=c++17",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-Iinclude",
+            "src/core/BusEtaCore.cpp",
+            "src/core/HkHolidayCore.cpp",
+            "test_host/test_hk_holiday_core.cpp",
+            "-o",
+            str(HK_HOLIDAY_CORE_TEST_BIN),
+        ]
+        subprocess.run(cmd, cwd=ROOT, check=True)
+        subprocess.run([str(HK_HOLIDAY_CORE_TEST_BIN)], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

@@ -648,6 +648,40 @@ process.stdout.write('ok');
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(completed.stdout, "ok")
 
+    def test_hk_holiday_pause_toggle_persists_in_portal_config(self):
+        source = (ROOT / "src/TransitInkPortalPage.cpp").read_text()
+        self.assertIn('id="pause_on_hk_holidays"', source)
+        self.assertIn("hk_holiday_pause", source)
+        script = source.split("<script>", 1)[1].split("</script>", 1)[0]
+        script = script.split("byId('config_form').addEventListener", 1)[0]
+        harness = r"""
+const elements={};
+function element(id){return elements[id]||(elements[id]={id,value:'',checked:false,hidden:false,innerHTML:'',textContent:'',disabled:false,selectedOptions:[],setAttribute(name,value){this[name]=value},insertAdjacentHTML(){},focus(){}})}
+global.document={getElementById:element,querySelector(){return element('primary')},querySelectorAll(){return[]}};
+applyConfig({
+  ui_locale:'zh-HK',
+  wifi_ssid:'TransitInk',
+  sleep_enabled:false,
+  pause_on_hk_holidays:true,
+  widgets:Array.from({length:widgetSlotCount},()=>emptyWidget())
+});
+if(element('pause_on_hk_holidays').checked!==true)throw new Error('pause_on_hk_holidays did not hydrate true');
+if(element('pause_on_hk_holidays').disabled===true)throw new Error('pause_on_hk_holidays should stay enabled when sleep is disabled');
+if(collectConfig().pause_on_hk_holidays!==true)throw new Error('collectConfig did not emit pause_on_hk_holidays=true');
+element('pause_on_hk_holidays').checked=false;
+if(collectConfig().pause_on_hk_holidays!==false)throw new Error('collectConfig did not emit pause_on_hk_holidays=false');
+process.stdout.write('ok');
+"""
+        completed = subprocess.run(
+            ["node", "-e", script + harness],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            timeout=10,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stdout, "ok")
+
 
 if __name__ == "__main__":
     unittest.main()

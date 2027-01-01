@@ -82,6 +82,7 @@ bool encodePortalConfig(const DeviceConfig& config,
     doc["scheduled_wake_enabled"] = config.scheduledWakeEnabled;
     doc["scheduled_wake_start_minutes"] = config.scheduledWakeStartMinutes;
     doc["scheduled_wake_end_minutes"] = config.scheduledWakeEndMinutes;
+    doc["pause_on_hk_holidays"] = config.pauseOnHkHolidays;
     doc["firmware_version"] = firmwareVersion;
     doc["csrf_token"] = csrfToken;
 
